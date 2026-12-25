@@ -144,4 +144,8 @@ pub enum ScanCode {
     SBCSChar = 0x77,
     Convert = 0x79,
     NonConvert = 0x7B, /* VK_OEM_PA1 */
+
+    // Append new variants to preserve existing Serde variant indices.
+    AbntC1 = 0x73,
+    AbntC2 = 0x7E,
 }

@@ -70,7 +70,7 @@ bitflags! {
         const UP = 1;
 
         const E0 = 2;
-        const E1 = 3;
+        const E1 = 4;
 
         const TERMSRV_SET_LED = 8;
         const TERMSRV_SHADOW = 16;
@@ -105,6 +105,14 @@ pub enum Stroke {
 
     Keyboard {
         code: ScanCode,
+        state: KeyState,
+        information: u32,
+    },
+
+    /// A keyboard stroke whose numeric code is not represented by [`ScanCode`].
+    /// It can be passed back to [`Interception::send`] without losing the code.
+    UnknownKeyboard {
+        code: u16,
         state: KeyState,
         information: u32,
     },
@@ -144,15 +152,18 @@ impl TryFrom<raw::InterceptionKeyStroke> for Stroke {
             None => return Err("Extra bits in raw keyboard state"),
         };
 
-        let code = match ScanCode::try_from(raw_stroke.code) {
-            Ok(code) => code,
-            Err(_) => ScanCode::Esc,
-        };
-
-        Ok(Stroke::Keyboard {
-            code: code,
-            state: state,
-            information: raw_stroke.information,
+        let information = raw_stroke.information;
+        Ok(match ScanCode::try_from(raw_stroke.code) {
+            Ok(code) => Stroke::Keyboard {
+                code,
+                state,
+                information,
+            },
+            Err(_) => Stroke::UnknownKeyboard {
+                code: raw_stroke.code,
+                state,
+                information,
+            },
         })
     }
 }
@@ -188,20 +199,24 @@ impl TryFrom<Stroke> for raw::InterceptionKeyStroke {
     type Error = &'static str;
 
     fn try_from(stroke: Stroke) -> Result<Self, Self::Error> {
-        if let Stroke::Keyboard {
+        let (code, state, information) = match stroke {
+            Stroke::Keyboard {
+                code,
+                state,
+                information,
+            } => (code as u16, state, information),
+            Stroke::UnknownKeyboard {
+                code,
+                state,
+                information,
+            } => (code, state, information),
+            Stroke::Mouse { .. } => return Err("Stroke must be a keyboard stroke"),
+        };
+        Ok(raw::InterceptionKeyStroke {
             code,
-            state,
+            state: state.bits(),
             information,
-        } = stroke
-        {
-            Ok(raw::InterceptionKeyStroke {
-                code: code as u16,
-                state: state.bits(),
-                information: information,
-            })
-        } else {
-            Err("Stroke must be a keyboard stroke")
-        }
+        })
     }
 }
 
